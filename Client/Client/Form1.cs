@@ -1,4 +1,4 @@
-﻿using System.Net.Http;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Windows.Forms;
 
@@ -26,7 +26,40 @@ namespace Client
             if (!string.IsNullOrEmpty(textBox1.Text))
             {
                 TcpClient client = new TcpClient();
-                await client.ConnectAsync("127.0.0.1", 8080);
+                bool connected = false;
+
+                for (int attempt = 1; attempt <= 3; attempt++)
+                {
+                    try
+                    {
+                        client = new TcpClient();
+                        using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
+                        {
+                            await client.ConnectAsync("127.0.0.1", 8080, cts.Token);
+                        }
+                        connected = true;
+                        break;
+                    }
+                    catch (Exception)
+                    {
+                        client.Close();
+                        Chat.Invoke(new Action(() =>
+                        {
+                            Chat.AppendText("Cannot reach the server (attempt " + attempt + " of 3). Retrying..." + Environment.NewLine);
+                        }));
+                        await Task.Delay(1000);
+                    }
+                }
+
+                if (!connected)
+                {
+                    Chat.Invoke(new Action(() =>
+                    {
+                        Chat.AppendText("Server is not available. Make sure it is running and press Connect again." + Environment.NewLine);
+                    }));
+                    return;
+                }
+
                 button2.Enabled = true;
                 NetworkStream networkStream = client.GetStream();
                 reader = new StreamReader(networkStream);
