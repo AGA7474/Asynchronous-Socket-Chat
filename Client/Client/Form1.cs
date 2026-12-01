@@ -25,8 +25,55 @@ namespace Client
 
             if (!string.IsNullOrEmpty(textBox1.Text))
             {
-                TcpClient client = new TcpClient();
-                await client.ConnectAsync("127.0.0.1", 8080);
+                button1.Enabled = false;
+                Chat.Invoke(new Action(() =>
+                {
+                    Chat.AppendText("Connecting..." + Environment.NewLine);
+                }));
+
+                TcpClient? client = null;
+                int[] backoffMs = { 250, 500, 1000 };
+                const int maxAttempts = 5;
+
+                for (int attempt = 1; attempt <= maxAttempts; attempt++)
+                {
+                    try
+                    {
+                        client = new TcpClient();
+                        using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
+                        {
+                            await client.ConnectAsync("127.0.0.1", 8080, cts.Token);
+                        }
+                        break;
+                    }
+                    catch (Exception)
+                    {
+                        client?.Close();
+                        client = null;
+                        if (attempt == maxAttempts)
+                        {
+                            break;
+                        }
+                        int delayMs = backoffMs[Math.Min(attempt - 1, backoffMs.Length - 1)];
+                        int failedAttempt = attempt;
+                        Chat.Invoke(new Action(() =>
+                        {
+                            Chat.AppendText("Cannot reach the server (attempt " + failedAttempt + " of " + maxAttempts + "). Retrying..." + Environment.NewLine);
+                        }));
+                        await Task.Delay(delayMs);
+                    }
+                }
+
+                if (client == null)
+                {
+                    Chat.Invoke(new Action(() =>
+                    {
+                        Chat.AppendText("Server is not available. Make sure it is running and press Connect again." + Environment.NewLine);
+                    }));
+                    button1.Enabled = true;
+                    return;
+                }
+
                 button2.Enabled = true;
                 NetworkStream networkStream = client.GetStream();
                 reader = new StreamReader(networkStream);
